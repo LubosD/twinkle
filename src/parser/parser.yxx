@@ -319,7 +319,10 @@ status_line:	  sip_version { CTXT_NUM; } T_NUM { CTXT_LINE; } T_LINE
 			MSG = new t_response();
 			MEMMAN_NEW(MSG);
 		  	MSG->version = *$1;
-			((t_response *)MSG)->code = $3;
+			// Out-of-range codes (also ones that do not fit in
+			// an int) are stored as 0 and rejected by is_valid.
+			((t_response *)MSG)->code =
+				($3 >= 100 && $3 <= 699) ? (int)$3 : 0;
 			((t_response *)MSG)->reason = trim(*$5);
 			MEMMAN_DELETE($1); delete $1;
 			MEMMAN_DELETE($5); delete $5; }
