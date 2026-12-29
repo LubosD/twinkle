@@ -148,6 +148,14 @@ t_sip_message *t_response::copy(void) const {
 bool t_response::is_valid(bool &fatal, string &reason) const {
 	if (!t_sip_message::is_valid(fatal, reason)) return false;
 
+	// RFC 3261 7.2, 21
+	// The status code is a 3-digit integer of class 1xx to 6xx.
+	if (code < 100 || code > 699) {
+		fatal = true;
+		reason = "Invalid status code";
+		return false;
+	}
+
 	fatal = false;
 
 	switch(hdr_cseq.method) {

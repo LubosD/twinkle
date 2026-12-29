@@ -19,7 +19,7 @@
 
 #include <iostream>
 #include <cstdlib>
-#include <regex>
+#include <cctype>
 
 #include "protocol.h"
 #include "util.h"
@@ -32,38 +32,76 @@ t_msg_summary::t_msg_summary() :
 	oldmsgs_urgent(0)
 {}
 
+namespace {
+
+void skip_ws(const string &s, string::size_type &pos) {
+	while (pos < s.size() && isspace(static_cast<unsigned char>(s[pos]))) ++pos;
+}
+
+// Parse a decimal number at pos. Fails if there is no digit or if the
+// value does not fit in a uint32.
+bool parse_uint32(const string &s, string::size_type &pos, uint32 &value) {
+	if (pos >= s.size() || !isdigit(static_cast<unsigned char>(s[pos]))) {
+		return false;
+	}
+
+	unsigned long long v = 0;
+	while (pos < s.size() && isdigit(static_cast<unsigned char>(s[pos]))) {
+		v = v * 10 + (s[pos] - '0');
+		if (v > 0xffffffffULL) return false;
+		++pos;
+	}
+
+	value = static_cast<uint32>(v);
+	return true;
+}
+
+bool expect_char(const string &s, string::size_type &pos, char c) {
+	skip_ws(s, pos);
+	if (pos >= s.size() || s[pos] != c) return false;
+	++pos;
+	skip_ws(s, pos);
+	return true;
+}
+
+}
+
 bool t_msg_summary::parse(const string &s) {
 	newmsgs = 0;
 	oldmsgs = 0;
 	newmsgs_urgent = 0;
 	oldmsgs_urgent = 0;
-	
+
 	// RFC 3842 5.2
 	// msg-summary-line = message-context-class HCOLON newmsgs SLASH oldmsgs
-        //                    [ LPAREN new-urgentmsgs SLASH old-urgentmsgs RPAREN ]
-        // This regex matches the part after HCOLON
-    std::regex re("(\\d+)\\s*/\\s*(\\d+)(?:\\s*\\((\\d+)\\s*/\\s*(\\d+)\\s*\\))?");
-	
-    std::smatch m;
-    if (!std::regex_match(s, m, re)) return false;
-	
-	if (m.size() == 3) {
-        newmsgs = std::stoul(m.str(1), NULL, 10);
-        oldmsgs = std::stoul(m.str(2), NULL, 10);
-		return true;
-	} else if (m.size() == 5) {
-        newmsgs = std::stoul(m.str(1), NULL, 10);
-        oldmsgs = std::stoul(m.str(2), NULL, 10);
+	//                    [ LPAREN new-urgentmsgs SLASH old-urgentmsgs RPAREN ]
+	// This parses the part after HCOLON.
+	// NOTE: a hand written parser is used instead of std::regex, as the
+	// libstdc++ regex implementation is recursive and exhausts the stack
+	// on long input.
+	uint32 n_new, n_old, n_new_urgent = 0, n_old_urgent = 0;
+	string::size_type pos = 0;
 
-        if (!m.str(3).empty())
-            newmsgs_urgent = std::stoul(m.str(3), NULL, 10);
-        if (!m.str(4).empty())
-            oldmsgs_urgent = std::stoul(m.str(4), NULL, 10);
+	if (!parse_uint32(s, pos, n_new)) return false;
+	if (!expect_char(s, pos, '/')) return false;
+	if (!parse_uint32(s, pos, n_old)) return false;
 
-		return true;
+	skip_ws(s, pos);
+	if (pos < s.size()) {
+		if (!expect_char(s, pos, '(')) return false;
+		if (!parse_uint32(s, pos, n_new_urgent)) return false;
+		if (!expect_char(s, pos, '/')) return false;
+		if (!parse_uint32(s, pos, n_old_urgent)) return false;
+		if (!expect_char(s, pos, ')')) return false;
+		if (pos < s.size()) return false;
 	}
-	
-	return false;	
+
+	newmsgs = n_new;
+	oldmsgs = n_old;
+	newmsgs_urgent = n_new_urgent;
+	oldmsgs_urgent = n_old_urgent;
+
+	return true;
 }
 
 void t_msg_summary::clear(void) {

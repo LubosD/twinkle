@@ -230,7 +230,7 @@ void t_audio_tx::conceal(short num) {
 		short *sb = (short *)sample_buf;
 		for (int i = 0; i < num; i++) {
 			int nsamples;
-			nsamples = map_audio_decoder[codec]->conceal(sb, SAMPLE_BUF_SIZE);
+			nsamples = map_audio_decoder[codec]->conceal(sb, SAMPLE_BUF_SIZE / 2);
 			if (nsamples > 0) {
 				play_pcm(sample_buf, nsamples * 2);
 			}
@@ -622,9 +622,28 @@ void t_audio_tx::run(void) {
 			continue;
 		}
 
+		// Determine if resampling is needed due to dynamic change to
+		// codec with other sample rate.
+		short downsample_factor = 1;
+		short upsample_factor = 1;
+		if (audio_sample_rate(codec) > sc_sample_rate) {
+			downsample_factor = audio_sample_rate(codec) / sc_sample_rate;
+		} else if (audio_sample_rate(codec) < sc_sample_rate) {
+			upsample_factor = sc_sample_rate / audio_sample_rate(codec);
+		}
+		
+		// Maximum number of samples the decoder may deliver. After
+		// resampling the samples must fit in sample_buf.
+		uint16 max_decoded_samples;
+		if (downsample_factor > 1) {
+			max_decoded_samples = SAMPLE_BUF_SIZE / 2 * downsample_factor;
+		} else {
+			max_decoded_samples = SAMPLE_BUF_SIZE / 2 / upsample_factor;
+		}
+
 		// Discard invalide payload sizes
 		if (!map_audio_decoder[codec]->valid_payload_size(
-				adu->getSize(), SAMPLE_BUF_SIZE / 2))
+				adu->getSize(), max_decoded_samples))
 		{
 			log_file->write_header("t_audio_tx::run", LOG_NORMAL, LOG_DEBUG);
 			log_file->write_raw("Audio tx line ");
@@ -681,16 +700,6 @@ void t_audio_tx::run(void) {
 			clear_conceal_buf();
 		}
 		
-		// Determine if resampling is needed due to dynamic change to
-		// codec with other sample rate.
-		short downsample_factor = 1;
-		short upsample_factor = 1;
-		if (audio_sample_rate(codec) > sc_sample_rate) {
-			downsample_factor = audio_sample_rate(codec) / sc_sample_rate;
-		} else if (audio_sample_rate(codec) < sc_sample_rate) {
-			upsample_factor = sc_sample_rate / audio_sample_rate(codec);
-		}
-		
 		// Create sample buffer. If no resampling is needed, the sample
 		// buffer from the audio_tx object can be used directly.
 		// Otherwise a temporary sample buffers is created that will
@@ -698,12 +707,12 @@ void t_audio_tx::run(void) {
 		short *sb;
 		int sb_size;
 		if (downsample_factor > 1) {
-			sb_size = SAMPLE_BUF_SIZE / 2 * downsample_factor;
+			sb_size = max_decoded_samples;
 			sb = new short[sb_size];
 			MEMMAN_NEW_ARRAY(sb);
 		} else if (upsample_factor > 1) {
-			sb_size = SAMPLE_BUF_SIZE / 2;
-			sb = new short[SAMPLE_BUF_SIZE / 2];
+			sb_size = max_decoded_samples;
+			sb = new short[sb_size];
 			MEMMAN_NEW_ARRAY(sb);
 		} else {
 			sb_size = SAMPLE_BUF_SIZE / 2;

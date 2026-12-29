@@ -154,7 +154,7 @@ uint16 t_gsm_audio_decoder::decode(uint8 *payload, uint16 payload_size,
 
 bool t_gsm_audio_decoder::valid_payload_size(uint16 payload_size, uint16 sample_buf_size) const
 {
-	return payload_size == 33;
+	return payload_size == 33 && sample_buf_size >= 160;
 }
 
 #ifdef HAVE_SPEEX
@@ -249,7 +249,11 @@ uint16 t_speex_audio_decoder::conceal(int16 *pcm_buf, uint16 pcm_buf_size) {
 
 bool t_speex_audio_decoder::valid_payload_size(uint16 payload_size, uint16 sample_buf_size) const
 {
-	return true;
+	// A payload is decoded into a single frame.
+	int speex_frame_size;
+	speex_decoder_ctl(speex_dec_state, SPEEX_GET_FRAME_SIZE,
+			&speex_frame_size);
+	return payload_size > 0 && speex_frame_size <= sample_buf_size;
 }
 #endif
 
@@ -336,7 +340,9 @@ uint16 t_ilbc_audio_decoder::conceal(int16 *pcm_buf, uint16 pcm_buf_size) {
 
 bool t_ilbc_audio_decoder::valid_payload_size(uint16 payload_size, uint16 sample_buf_size) const
 {
-	return payload_size == NO_OF_BYTES_20MS || payload_size == NO_OF_BYTES_30MS;
+	if (payload_size == NO_OF_BYTES_20MS) return sample_buf_size >= BLOCKL_20MS;
+	if (payload_size == NO_OF_BYTES_30MS) return sample_buf_size >= BLOCKL_30MS;
+	return false;
 }
 #endif
 
@@ -595,7 +601,8 @@ uint16 t_g729a_audio_decoder::decode(uint8 *payload, uint16 payload_size,
 
 bool t_g729a_audio_decoder::valid_payload_size(uint16 payload_size, uint16 sample_buf_size) const
 {
-	return payload_size > 0 && (payload_size % 10) == 0;
+	return payload_size > 0 && (payload_size % 10) == 0 &&
+		static_cast<unsigned int>(payload_size) * 8 <= sample_buf_size;
 }
 
 uint16 t_g729a_audio_decoder::conceal(int16 *pcm_buf, uint16 pcm_buf_size)

@@ -619,6 +619,8 @@ string t_sdp::get_codec_description(t_sdp_media_type media_type,
 	     i != attrs.end(); i++)
 	{
 		vector<string> l = split_ws((*i)->value);
+		// The value must contain a payload type and a description
+		if (l.size() < 2) continue;
 		if (atoi(l.front().c_str()) == codec) {
 			return l.back();
 		}
@@ -717,6 +719,8 @@ string t_sdp::get_fmtp(t_sdp_media_type media_type, unsigned short codec) const 
 	     i != attrs.end(); i++)
 	{
 		vector<string> l = split_ws((*i)->value);
+		// The value must contain a payload type and a description
+		if (l.size() < 2) continue;
 		if (atoi(l.front().c_str()) == codec) {
 			return l.back();
 		}
