@@ -103,7 +103,12 @@ stunParseAtrChangeRequest( char* body, unsigned int hdrLen,  StunAtrChangeReques
 static bool 
 stunParseAtrError( char* body, unsigned int hdrLen,  StunAtrError& result )
 {
-   if ( hdrLen >= sizeof(result) )
+   if ( hdrLen < 4 )
+   {
+      clog << "head on Error too small" << endl;
+      return false;
+   }
+   else if ( hdrLen - 4 >= sizeof(result.reason) )
    {
       clog << "head on Error too large" << endl;
       return false;
@@ -211,8 +216,12 @@ stunParseMessage( char* buf, unsigned int bufLen, StunMessage& msg, bool verbose
 	
    while ( size > 0 )
    {
-      // !jf! should check that there are enough bytes left in the buffer
-		
+      if ( size < sizeof(StunAtrHdr) )
+      {
+         clog << "truncated attribute header" << endl;
+         return false;
+      }
+
       StunAtrHdr* attr = reinterpret_cast<StunAtrHdr*>(body);
 		
       unsigned int attrLen = ntohs(attr->length);
