@@ -164,6 +164,26 @@ bool t_sip_message::is_valid(bool &fatal, string &reason) const {
 		return false;
 	}
 
+	// RFC 3261 10.2.2, 20.10
+	// The wildcard Contact "*" is only allowed in a REGISTER request.
+	// The rest of the stack assumes that a populated Contact header in any
+	// other message carries at least one contact address.
+	if (hdr_contact.is_populated()) {
+		bool is_register_req = (get_type() == MSG_REQUEST &&
+					hdr_cseq.method == REGISTER);
+		if (hdr_contact.any_flag) {
+			if (!is_register_req || !hdr_contact.contact_list.empty()) {
+				fatal = false;
+				reason = "Invalid wildcard Contact header";
+				return false;
+			}
+		} else if (hdr_contact.contact_list.empty()) {
+			fatal = false;
+			reason = "Empty Contact header";
+			return false;
+		}
+	}
+
 	// RFC 3261 20.15
 	// Content-Type MUST be present if body is not empty
 	if (body && !hdr_content_type.is_populated()) {
