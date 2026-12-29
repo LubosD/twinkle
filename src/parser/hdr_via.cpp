@@ -118,7 +118,12 @@ void t_via::get_response_dst(t_ip_port &ip_port) const {
 		
 		t_url u(url_str);
 		list<t_ip_port> ip_list = u.get_h_ip_srv("tcp");
-		ip_port = ip_list.front();
+		if (ip_list.empty()) {
+			// The destination cannot be resolved.
+			ip_port.clear();
+		} else {
+			ip_port = ip_list.front();
+		}
 	} else {
 		if (maddr.size() > 0) {
 			url_str += maddr;
@@ -147,7 +152,12 @@ void t_via::get_response_dst(t_ip_port &ip_port) const {
 		// this case. So just send the response to the first destination.
 		t_url u(url_str);
 		list<t_ip_port> ip_list = u.get_h_ip_srv("udp");
-		ip_port = ip_list.front();
+		if (ip_list.empty()) {
+			// The destination cannot be resolved.
+			ip_port.clear();
+		} else {
+			ip_port = ip_list.front();
+		}
 	}
 }
 
